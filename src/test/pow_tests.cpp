@@ -951,4 +951,68 @@ BOOST_AUTO_TEST_CASE(asert_branch_ordering_supersedes_legacy_retarget_at_activat
     BOOST_CHECK_NE(wiredBits, legacyWouldBeBits);
 }
 
+// BAIC-01 PoC (self-pentest, 2026-12-14): ASERT retargets EVERY block, but
+// PermittedDifficultyTransition() is used on the headers-sync anti-DoS path
+// (headerssync.cpp:189/237). Once ASERT activates, difficulty retargets every
+// block, so an honest per-block ASERT transition occurs at non-boundary heights
+// >= BitAIASERTActivationHeight. The legacy "nBits must not change except at a
+// 2016-block boundary" invariant rejected those honest transitions (FINDING
+// BAIC-01). This test guards the fix: an honest per-block ASERT transition must
+// be PERMITTED, while a target outside powLimit must still be REJECTED.
+BOOST_AUTO_TEST_CASE(baic01_asert_permitted_difficulty_transition_regression)
+{
+    const auto consensus = CreateChainParams(*m_node.args, ChainType::BITAICOIN)->GetConsensus();
+    const arith_uint256 powLimit = UintToArith256(consensus.powLimit);
+
+    // A non-boundary height in the ASERT-active region (227808 is a 2016 boundary).
+    const int64_t height = consensus.BitAIASERTActivationHeight + 2; // 227810
+    BOOST_REQUIRE(consensus.BitAIASERTActivationHeight != std::numeric_limits<int>::max());
+    BOOST_REQUIRE(height % consensus.DifficultyAdjustmentInterval() != 0);
+    BOOST_REQUIRE(!consensus.fPowAllowMinDifficultyBlocks);
+
+    // Previous block's target, and the legitimate ASERT next-target for a
+    // single block that arrived slightly off the 600s schedule (700s) -- the
+    // ordinary case, which changes the target. This is exactly what the
+    // ASERT branch of GetNextWorkRequired() returns.
+    arith_uint256 refTarget = powLimit >> 8;
+    const uint32_t old_nbits = refTarget.GetCompact();
+    const arith_uint256 nextTarget = ComputeASERTTarget(
+        refTarget, consensus.nPowTargetSpacing,
+        /*timeDiff=*/700, /*heightDiff=*/1, powLimit, consensus.BitAIASERTHalfLife);
+    const uint32_t new_nbits = nextTarget.GetCompact();
+
+    // Precondition: ASERT genuinely changed difficulty block-to-block.
+    BOOST_REQUIRE_NE(old_nbits, new_nbits);
+
+    // THE FIX: this honest ASERT transition must now be permitted at a
+    // non-boundary height in the ASERT-active region.
+    BOOST_CHECK_MESSAGE(
+        PermittedDifficultyTransition(consensus, height, old_nbits, new_nbits),
+        "BAIC-01 regression: PermittedDifficultyTransition rejected a valid per-block "
+        "ASERT transition at non-boundary height " << height
+        << " (old=" << std::hex << old_nbits << " new=" << new_nbits << ")");
+
+    // A boundary height in the ASERT region must behave identically (ASERT
+    // ignores the 2016-block boundary; there is no special +-4x window).
+    const int64_t boundary_height = consensus.BitAIASERTActivationHeight; // 227808, a 2016 boundary
+    BOOST_REQUIRE(boundary_height % consensus.DifficultyAdjustmentInterval() == 0);
+    BOOST_CHECK_MESSAGE(
+        PermittedDifficultyTransition(consensus, boundary_height, old_nbits, new_nbits),
+        "BAIC-01 regression: honest ASERT transition rejected at boundary height "
+        << boundary_height);
+
+    // The relaxed check must still enforce the powLimit range contract: a
+    // target below the (easiest) powLimit is fine, but nBits that decode above
+    // powLimit -- i.e. an easier-than-allowed target, or a malformed/zero
+    // target -- must be rejected.
+    arith_uint256 too_easy = powLimit;
+    too_easy += 1; // just over the limit
+    BOOST_CHECK_MESSAGE(
+        !PermittedDifficultyTransition(consensus, height, old_nbits, too_easy.GetCompact()),
+        "BAIC-01 regression: a target above powLimit was wrongly permitted");
+    BOOST_CHECK_MESSAGE(
+        !PermittedDifficultyTransition(consensus, height, old_nbits, /*new_nbits=*/0u),
+        "BAIC-01 regression: a zero/invalid target was wrongly permitted");
+}
+
 BOOST_AUTO_TEST_SUITE_END()

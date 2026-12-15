@@ -157,6 +157,35 @@ bool PermittedDifficultyTransition(const Consensus::Params& params, int64_t heig
 {
     if (params.fPowAllowMinDifficultyBlocks) return true;
 
+    // BitAIcoin (FINDING BAIC-01): once ASERT activates, difficulty retargets
+    // every block, not only at 2016-block interval boundaries, and ASERT is
+    // anchored on ABSOLUTE time. Two consecutive valid headers can therefore
+    // differ in nBits by a large, even non-monotone, ratio -- a valid header's
+    // timestamp may legitimately be earlier than its parent's (bounded only by
+    // the median-time-past rule), so a single honest step can swing difficulty
+    // by more than any fixed per-block ratio. The legacy invariant below ("no
+    // nBits change except at an interval boundary, within +-4x there") was
+    // designed for the stepped 2016-block DAA and is BOTH wrong here (it
+    // rejects honest per-block ASERT transitions) AND unnecessary: every header
+    // reaching this anti-DoS check has already had its proof of work verified
+    // against its own nBits (validation.cpp HasValidProofOfWork, the batch
+    // pre-check net_processing runs before presync), so an adversary cannot
+    // inflate claimed work any more cheaply than actually mining it, whatever
+    // the per-step difficulty ratio. In the ASERT-active region we therefore
+    // require only that the observed target decodes and lies within the chain's
+    // powLimit -- the same range contract CheckProofOfWork itself enforces.
+    // Every other chain leaves BitAIASERTActivationHeight at INT_MAX, so this
+    // branch is unreachable there and legacy behavior is completely unchanged.
+    if (params.BitAIASERTActivationHeight != std::numeric_limits<int>::max()
+            && height >= params.BitAIASERTActivationHeight) {
+        bool neg, over;
+        arith_uint256 observed_new_target;
+        observed_new_target.SetCompact(new_nbits, &neg, &over);
+        if (neg || over || observed_new_target == 0) return false;
+        if (observed_new_target > UintToArith256(params.powLimit)) return false;
+        return true;
+    }
+
     if (height % params.DifficultyAdjustmentInterval() == 0) {
         int64_t smallest_timespan = params.nPowTargetTimespan/4;
         int64_t largest_timespan = params.nPowTargetTimespan*4;
