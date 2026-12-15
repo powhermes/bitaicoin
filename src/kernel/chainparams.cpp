@@ -347,10 +347,18 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 1815;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].period = 2016;
 
-        // Real total chainwork/verified-signature assumptions from Bitcoin mainnet are
-        // meaningless (and dangerous to trust) for a chain whose real cumulative work will
-        // never approach mainnet's -- disabled so BitAIcoin always does real validation.
-        consensus.nMinimumChainWork = uint256{};
+        // nMinimumChainWork is the floor of the headers-sync anti-DoS work threshold
+        // (net_processing GetAntiDoSWorkThreshold -> max(tip_work - 144*tipproof, this)).
+        // Leaving it at 0 collapses the threshold to 0 during IBD from genesis, before the
+        // node has heard any higher-work chain, which bypasses the presync commitment memory
+        // bound -- on a low-difficulty chain a malicious first peer can then flood the block
+        // index (BAIC-03). Set it to BitAIcoin's OWN recent cumulative chainwork (self-derived,
+        // NOT a mainnet assumption): chainwork of block 235000 (~4.5k deep, buried),
+        // hash 00000000000000f52b416375ed566f2783cc7728d51523bd1483db055f66aa75, read 2026-12-15.
+        consensus.nMinimumChainWork = uint256{"00000000000000000000000000000000000000000000002ea87e359ea16dc262"};
+        // defaultAssumeValid stays empty so BitAIcoin always does full script validation from
+        // genesis (more secure, only slower) -- a mainnet assume-valid hash would be meaningless
+        // here, and a self-derived one is an optional IBD speedup we deliberately forgo.
         consensus.defaultAssumeValid = uint256{};
 
         // --- BitAIcoin fork parameters ---
