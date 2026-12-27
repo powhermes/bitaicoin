@@ -43,6 +43,21 @@ BitAIcoin-specific commit on top of it.
 
 Full design rationale: `docs/ARCHITECTURE.md`.
 
+## Supply
+
+BitAIcoin inherits Bitcoin's ledger and ownership state through the fork at block 225429, so
+roughly **10,885,589.81 BAIC** already existed at that point under the corresponding historical
+Bitcoin keys. These inherited coins preserve historical ownership and were not allocated to the
+developer — they are not a premine. Native BAIC issuance begins at block 225430 on Bitcoin's
+unmodified 50-coin / 210,000-block subsidy schedule.
+
+- **Circulating supply** is the native BAIC issued since the fork (currently ≈ **397,900 BAIC**);
+  the inherited pre-fork Bitcoin-era coins are excluded, since the project neither issued nor controls them.
+- **Total supply** ≈ 11.28M BAIC (inherited + native). **Maximum supply** ≈ 20,999,999.98 BAIC (Bitcoin's cap).
+
+Live, chain-measured figures: <https://pool.bitaicoin.com/api/supply.json> ·
+full breakdown: <https://bitaicoin.com/supply/>.
+
 ## Branding & ecosystem identity
 
 **BitAIcoin** is the network, coin, software, and technical identity.
