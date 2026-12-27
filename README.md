@@ -22,8 +22,8 @@ Explorer: https://explorer.bitaicoin.com · Pool: https://pool.bitaicoin.com
 
 See `docs/HISTORICAL_LINEAGE.md` for exactly what "shares real Bitcoin
 history" does and does not mean. `PHASE1_REPORT.md` and the runbooks under
-`docs/` describe the earlier private "Synthetic Lab" phase in which the
-chain was built and verified; they are kept as a historical record.
+`docs/` record how the chain was built and verified during development, and
+are kept for reference.
 
 This is a source fork of Bitcoin Core; the original upstream README is
 preserved at [README-BITCOIN-CORE.md](README-BITCOIN-CORE.md), and
